@@ -3,6 +3,7 @@ nbproject/private/
 build/
 dist/
 lib/
+src/views
 *.bak
 *.log
 
@@ -18,3 +19,4 @@ lib/
 # OS Files
 .DS_Store
 Thumbs.db
+/
