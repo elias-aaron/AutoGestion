@@ -3,7 +3,7 @@ nbproject/private/
 build/
 dist/
 lib/
-src/views
+src/views/
 *.bak
 *.log
 
