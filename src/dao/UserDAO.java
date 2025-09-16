@@ -257,35 +257,61 @@ private User createUserFromResultSet(ResultSet rs) throws SQLException {
         stmt.setInt(1, userId);
         stmt.setString(2, sessionToken);
         stmt.setTimestamp(3, expiration);
-        stmt.executeUpdate();
+        int rowsAffected = stmt.executeUpdate();
+        
+        // Verify the session was saved with correct expiration
+        String verifySql = "SELECT expires_at FROM user_sessions WHERE session_token = ?";
+        try (PreparedStatement verifyStmt = connection.prepareStatement(verifySql)) {
+            verifyStmt.setString(1, sessionToken);
+            ResultSet rs = verifyStmt.executeQuery();
+            if (rs.next()) {
+                Timestamp savedExpiration = rs.getTimestamp("expires_at");
+            }
+        }
     }
 }
 
     public User getUserBySessionToken(String sessionToken) throws SQLException {
-        String sql = "SELECT u.* FROM users u " +
-                    "JOIN user_sessions s ON u.id = s.user_id " +
-                    "WHERE s.session_token = ? AND s.expires_at > NOW()";
+    
+    String sql = "SELECT u.*, s.expires_at FROM users u " +
+                "JOIN user_sessions s ON u.id = s.user_id " +
+                "WHERE s.session_token = ? AND s.expires_at > NOW()";
+    
+    try (PreparedStatement stmt = connection.prepareStatement(sql)) {
+        stmt.setString(1, sessionToken);
+        ResultSet rs = stmt.executeQuery();
         
-        try (PreparedStatement stmt = connection.prepareStatement(sql)) {
-            stmt.setString(1, sessionToken);
-            ResultSet rs = stmt.executeQuery();
+        if (rs.next()) {
+           
+            return new User(
+                rs.getInt("id"),
+                rs.getString("name"),
+                rs.getString("email"),
+                rs.getString("password"),
+                rs.getString("role"),
+                rs.getString("phone"),
+                rs.getBytes("avatar"),
+                rs.getTimestamp("created_at"),
+                rs.getTimestamp("updated_at")
+            );
+        } else {
             
-            if (rs.next()) {
-                return new User(
-                    rs.getInt("id"),
-                    rs.getString("name"),
-                    rs.getString("email"),
-                    rs.getString("password"),
-                    rs.getString("role"),
-                    rs.getString("phone"),
-                    rs.getBytes("avatar"), // Changed from avatar_url to avatar
-                    rs.getTimestamp("created_at"),
-                    rs.getTimestamp("updated_at")
-                );
+            
+            // Let's check if it exists but is expired
+            String checkSql = "SELECT expires_at FROM user_sessions WHERE session_token = ?";
+            try (PreparedStatement checkStmt = connection.prepareStatement(checkSql)) {
+                checkStmt.setString(1, sessionToken);
+                ResultSet checkRs = checkStmt.executeQuery();
+                if (checkRs.next()) {
+                  
+                } else {
+                    
+                }
             }
         }
-        return null;
     }
+    return null;
+}
 
     public void deleteUserSession(int userId) throws SQLException {
     String sql = "DELETE FROM user_sessions WHERE user_id = ?";

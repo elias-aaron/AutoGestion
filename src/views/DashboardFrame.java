@@ -87,7 +87,7 @@ private JButton notificationBtn; // Add this to track the notification button
     this.currentUserName = "";
     this.currentUserEmail = "";
     this.currentUser = null;
-    
+    setTaskbarIcon();
     // Initialize notification service first
     try {
         this.notificationService = new NotificationService();
@@ -106,7 +106,23 @@ private JButton notificationBtn; // Add this to track the notification button
         startNotificationScheduler();
     }
 }
-    
+    private void setTaskbarIcon() {
+    try {
+        // Load your SVG icon (or fallback to PNG)
+        ImageIcon icon = loadImageResource("resources/AutoGestion.svg", 32, 32);
+        if (icon != null) {
+            setIconImage(icon.getImage());
+        } else {
+            // Fallback: try loading PNG if SVG fails
+            ImageIcon fallbackIcon = loadImageResource("resources/AutoGestion.png", 32, 32);
+            if (fallbackIcon != null) {
+                setIconImage(fallbackIcon.getImage());
+            }
+        }
+    } catch (Exception e) {
+        System.err.println("Failed to set taskbar icon: " + e.getMessage());
+    }
+}
     private void setupFrame() {
         setTitle("AutoGestion");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);

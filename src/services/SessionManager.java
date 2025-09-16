@@ -21,9 +21,11 @@ public class SessionManager {
         return UUID.randomUUID().toString();
     }
     
-    // In SessionManager class
-public static Timestamp getSessionExpiration() {
-    return new Timestamp(System.currentTimeMillis() + (30 * 24 * 60 * 60 * 1000)); // 30 days
+    public static Timestamp getSessionExpiration() {
+    long thirtyDaysInMillis = 30L * 24L * 60L * 60L * 1000L;
+    Timestamp expiration = new Timestamp(System.currentTimeMillis() + thirtyDaysInMillis);
+    System.out.println("Generated expiration: " + expiration);
+    return expiration;
 }
     
     public static void saveSession(String sessionToken, String email, boolean rememberMe) {
@@ -50,7 +52,13 @@ public static Timestamp getSessionExpiration() {
         prefs.remove(REMEMBER_ME_KEY);
     }
     
+    // FIXED: Check if session exists, regardless of remember me setting
     public static boolean hasValidSession() {
+        return getSavedSessionToken() != null;
+    }
+    
+    // NEW: Method to check if we should auto-login (has session AND remember me is true)
+    public static boolean shouldAutoLogin() {
         return getSavedSessionToken() != null && shouldRememberMe();
     }
 }

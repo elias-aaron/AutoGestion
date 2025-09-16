@@ -41,12 +41,32 @@ public class LoginFrame extends javax.swing.JFrame {
         setLocationRelativeTo(null);
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setResizable(false);
+        
         initUI();
+        setTaskbarIcon();
         loginTab.setBackground(new Color(33, 99, 255));
         loginTab.setForeground(Color.WHITE);
-        // Check for existing session and auto-login
+        System.out.println("About to check existing session...");
     checkExistingSession();
+    System.out.println("Finished checking session");
     }
+    private void setTaskbarIcon() {
+    try {
+        // Load your SVG icon (or fallback to PNG)
+        ImageIcon icon = loadImageResource("resources/AutoGestion.svg", 32, 32);
+        if (icon != null) {
+            setIconImage(icon.getImage());
+        } else {
+            // Fallback: try loading PNG if SVG fails
+            ImageIcon fallbackIcon = loadImageResource("resources/AutoGestion.png", 32, 32);
+            if (fallbackIcon != null) {
+                setIconImage(fallbackIcon.getImage());
+            }
+        }
+    } catch (Exception e) {
+        System.err.println("Failed to set taskbar icon: " + e.getMessage());
+    }
+}
      private void initUI() {
         JPanel container = new JPanel(new BorderLayout());
         container.setBackground(new Color(245, 247, 250));
@@ -204,29 +224,30 @@ public class LoginFrame extends javax.swing.JFrame {
     
     // SIMPLIFIED login action listener
     loginButton.addActionListener(e -> {
-        String email = emailField.getText();
-        String password = new String(passwordField.getPassword());
-        boolean rememberMe = rememberMeCheckbox.isSelected();
+    String email = emailField.getText();
+    String password = new String(passwordField.getPassword());
+    boolean rememberMe = rememberMeCheckbox.isSelected();
+    
+    if (email.isEmpty() || password.isEmpty()) {
+        JOptionPane.showMessageDialog(this, "Veuillez remplir tous les champs", "Erreur", JOptionPane.ERROR_MESSAGE);
+        return;
+    }
+    
+    try {
+        UserDAO userDAO = new UserDAO();
+        User user = userDAO.authenticate(email, password);
         
-        if (email.isEmpty() || password.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Veuillez remplir tous les champs", "Erreur", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-        
-        try {
-            UserDAO userDAO = new UserDAO();
-            User user = userDAO.authenticate(email, password);
-            
-            if (user != null) {
-                // Save session if "Remember Me" is checked
-                if (rememberMe) {
-                    String sessionToken = SessionManager.generateSessionToken();
-                    Timestamp expiration = new Timestamp(System.currentTimeMillis() + (30 * 24 * 60 * 60 * 1000)); // 30 days
-                    userDAO.saveUserSession(user.getId(), sessionToken, expiration);
-                    SessionManager.saveSession(sessionToken, email, true);
-                } else {
-                    SessionManager.clearSession();
-                }
+        if (user != null) {
+            // Save session if "Remember Me" is checked
+            if (rememberMe) {
+                String sessionToken = SessionManager.generateSessionToken();
+                Timestamp expiration = SessionManager.getSessionExpiration();
+                userDAO.saveUserSession(user.getId(), sessionToken, expiration);
+                SessionManager.saveSession(sessionToken, email, true);  // Save with rememberMe = true
+            } else {
+                // Clear any existing session if "Remember Me" is not checked
+                SessionManager.clearSession();
+            }
                 
                 // SIMPLIFIED dashboard creation
                 DashboardFrame dashboard = new DashboardFrame(new DashboardListener() {
@@ -709,9 +730,15 @@ public class LoginFrame extends javax.swing.JFrame {
         }
     }
     private void checkExistingSession() {
-    if (SessionManager.hasValidSession()) {
-        String sessionToken = SessionManager.getSavedSessionToken();
+        System.out.println("Checking existing session...");
+    System.out.println("Session token: " + SessionManager.getSavedSessionToken());
+    System.out.println("Remember me: " + SessionManager.shouldRememberMe());
+    System.out.println("Should auto-login: " + SessionManager.shouldAutoLogin());
+    if (SessionManager.shouldAutoLogin()) {  // Changed from hasValidSession() to shouldAutoLogin()
         
+       
+        String sessionToken = SessionManager.getSavedSessionToken();
+         System.out.println("Attempting auto-login with token: " + sessionToken);
         SwingWorker<User, Void> worker = new SwingWorker<User, Void>() {
             @Override
             protected User doInBackground() throws Exception {

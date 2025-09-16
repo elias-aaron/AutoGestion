@@ -279,5 +279,91 @@ public static List<Alerte> getAlertesControleTechnique() throws SQLException {
     }
     return alertes;
 }
+// Get total count of all alerts
+public static int getTotalAlertesCount() throws SQLException {
+    int count = 0;
+    
+    // Count only URGENT vidange alerts
+    for (Alerte alerte : getAlertesVidange()) {
+        if ("URGENT".equals(alerte.getStatut())) {
+            count++;
+        }
+    }
+    
+    // Count only URGENT pneus alerts
+    for (Alerte alerte : getAlertesPneus()) {
+        if ("URGENT".equals(alerte.getStatut())) {
+            count++;
+        }
+    }
+    
+    // Count only URGENT contrôle technique alerts
+    for (Alerte alerte : getAlertesControleTechnique()) {
+        if ("URGENT".equals(alerte.getStatut())) {
+            count++;
+        }
+    }
+    
+    return count;
+}
 
+// Get count of only contrôle technique alerts
+public static int getControleTechniqueAlertesCount() throws SQLException {
+    int count = 0;
+    for (Alerte alerte : getAlertesControleTechnique()) {
+        if ("URGENT".equals(alerte.getStatut())) {
+            count++;
+        }
+    }
+    return count;
+}
+
+// Get count of urgent alerts (URGENT status)
+public static List<Alerte> getUrgentAlertes() throws SQLException {
+    List<Alerte> urgentAlertes = new ArrayList<>();
+    
+    for (Alerte alerte : getAlertesVidange()) {
+        if ("URGENT".equals(alerte.getStatut())) {
+            urgentAlertes.add(alerte);
+        }
+    }
+    
+    for (Alerte alerte : getAlertesPneus()) {
+        if ("URGENT".equals(alerte.getStatut())) {
+            urgentAlertes.add(alerte);
+        }
+    }
+    
+    for (Alerte alerte : getAlertesControleTechnique()) {
+        if ("URGENT".equals(alerte.getStatut())) {
+            urgentAlertes.add(alerte);
+        }
+    }
+    
+    return urgentAlertes;
+}
+// Get all alerts with a specific status (optional)
+public static List<Alerte> getAlertesByStatus(String status) throws SQLException {
+    List<Alerte> filteredAlertes = new ArrayList<>();
+    
+    for (Alerte alerte : getAlertesVidange()) {
+        if (status.equals(alerte.getStatut())) {
+            filteredAlertes.add(alerte);
+        }
+    }
+    
+    for (Alerte alerte : getAlertesPneus()) {
+        if (status.equals(alerte.getStatut())) {
+            filteredAlertes.add(alerte);
+        }
+    }
+    
+    for (Alerte alerte : getAlertesControleTechnique()) {
+        if (status.equals(alerte.getStatut())) {
+            filteredAlertes.add(alerte);
+        }
+    }
+    
+    return filteredAlertes;
+}
 }

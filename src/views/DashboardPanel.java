@@ -17,6 +17,7 @@ import java.util.*;
 import java.util.List;
 import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.extras.FlatSVGIcon;
+import dao.AlerteDAO;
 import org.jfree.chart.ChartFactory;
 import org.jfree.chart.ChartPanel;
 import org.jfree.chart.JFreeChart;
@@ -43,6 +44,7 @@ import org.jfree.chart.plot.PiePlot;
 import org.jfree.chart.labels.StandardPieSectionLabelGenerator;
 import org.jfree.chart.labels.StandardPieToolTipGenerator;
 import java.text.DecimalFormat;
+import models.Alerte;
 /**
  *
  * @author samsung
@@ -88,41 +90,41 @@ private DashboardFrame dashboardFrame;
         loadDashboardData();
         initializeComponents();
     }
-     private void loadDashboardData() {
-        try {
-            // Load vehicle statistics
-            List<Voiture> allVehicles = voitureDAO.getAllVoitures();
-            totalVehicles = allVehicles.size();
-            
-            for (Voiture v : allVehicles) {
-                String status = v.getStatut();
-                if (status != null) {
-                    if (status.contains("Disponible")) availableVehicles++;
-                    if (status.contains("En sortie")) rentedVehicles++;
-                    if (status.contains("Réservé")) reservedVehicles++;
-                }
+    private void loadDashboardData() {
+    try {
+        // Load vehicle statistics
+        List<Voiture> allVehicles = voitureDAO.getAllVoitures();
+        totalVehicles = allVehicles.size();
+        
+        for (Voiture v : allVehicles) {
+            String status = v.getStatut();
+            if (status != null) {
+                if (status.contains("Disponible")) availableVehicles++;
+                if (status.contains("En sortie")) rentedVehicles++;
+                if (status.contains("Réservé")) reservedVehicles++;
             }
-            
-            // Load revenue data (you'll need to implement this in SortieDAO)
-            monthlyRevenue = sortieDAO.getMonthlyRevenue();
-            
-            // Load active contracts
-            activeContracts = sortieDAO.getActiveContractsCount();
-            
-            // Load alerts (you'll need to implement this)
-            maintenanceAlerts = voitureDAO.getMaintenanceAlertsCount();
-            expiringDocuments = voitureDAO.getExpiringDocumentsCount();
-            
-        } catch (SQLException e) {
-            showError("Erreur de chargement", "Impossible de charger les données du tableau de bord: " + e.getMessage());
         }
+        
+        // Load revenue data
+        monthlyRevenue = sortieDAO.getMonthlyRevenue();
+        
+        // Load active contracts
+        activeContracts = sortieDAO.getActiveContractsCount();
+        
+        // Load alerts - Only count URGENT alerts (not SAFE ones)
+        maintenanceAlerts = AlerteDAO.getTotalAlertesCount(); // This now counts only URGENT alerts
+        expiringDocuments = AlerteDAO.getControleTechniqueAlertesCount(); // Only URGENT contrôle technique alerts
+        
+    } catch (SQLException e) {
+        showError("Erreur de chargement", "Impossible de charger les données du tableau de bord: " + e.getMessage());
     }
-    
+} 
     private void initializeComponents() {
         // Main scroll pane
         JScrollPane scrollPane = new JScrollPane();
         scrollPane.setBorder(null);
         scrollPane.getVerticalScrollBar().setUnitIncrement(16);
+        scrollPane.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER); // Prevent horizontal scrolling
         
         // Content panel
         JPanel contentPanel = new JPanel();
@@ -777,32 +779,73 @@ private void addChartInteractivity(ChartPanel chartPanel) {
     }
     
     private JPanel createAlertsPanel() {
-        JPanel card = createCard("Alertes et Notifications", "Éléments nécessitant votre attention", null);
-        card.setBackground(new Color(254, 252, 232));
-        card.setBorder(BorderFactory.createCompoundBorder(
-            new LineBorder(WARNING_COLOR, 1, true),
-            new EmptyBorder(16, 16, 16, 16)
-        ));
+    JPanel card = createCard("Alertes et Notifications", "Éléments nécessitant votre attention", null);
+    card.setBackground(new Color(254, 252, 232));
+    card.setBorder(BorderFactory.createCompoundBorder(
+        new LineBorder(WARNING_COLOR, 1, true),
+        new EmptyBorder(12, 12, 12, 12)  // Reduced padding
+    ));
+    
+    JPanel alertsPanel = new JPanel();
+    alertsPanel.setLayout(new BoxLayout(alertsPanel, BoxLayout.Y_AXIS));
+    alertsPanel.setOpaque(false);
+    
+    try {
+        // Get all types of alerts
+        List<Alerte> vidangeAlerts = AlerteDAO.getAlertesVidange();
+        List<Alerte> pneusAlerts = AlerteDAO.getAlertesPneus();
+        List<Alerte> controleTechniqueAlerts = AlerteDAO.getAlertesControleTechnique();
         
-        JPanel alertsPanel = new JPanel();
-        alertsPanel.setLayout(new BoxLayout(alertsPanel, BoxLayout.Y_AXIS));
-        alertsPanel.setOpaque(false);
+        // Combine all alerts
+        List<Alerte> allAlerts = new ArrayList<>();
+        allAlerts.addAll(vidangeAlerts);
+        allAlerts.addAll(pneusAlerts);
+        allAlerts.addAll(controleTechniqueAlerts);
         
-        try {
-            List<Voiture> alerts = voitureDAO.getVehiclesWithAlerts();
-            for (Voiture vehicle : alerts) {
-                alertsPanel.add(createAlertItem(vehicle));
-                alertsPanel.add(Box.createRigidArea(new Dimension(0, 8)));
+        // Sort by priority (urgent first)
+        allAlerts.sort(Comparator.comparingInt(a -> getPriorityLevel(a.getStatut())));
+        
+        // Show top 5 alerts
+        int maxAlerts = Math.min(5, allAlerts.size());
+        for (int i = 0; i < maxAlerts; i++) {
+            Alerte alert = allAlerts.get(i);
+            alertsPanel.add(createAlertItem(alert));
+            if (i < maxAlerts - 1) {
+                alertsPanel.add(Box.createRigidArea(new Dimension(0, 6)));  // Reduced spacing
             }
-        } catch (SQLException e) {
-            alertsPanel.add(new JLabel("Aucune alerte"));
         }
         
-        card.add(alertsPanel, BorderLayout.CENTER);
-        return card;
+        if (allAlerts.isEmpty()) {
+            JLabel noAlerts = new JLabel("Aucune alerte en cours");
+            noAlerts.setFont(new Font("Segoe UI", Font.PLAIN, 12));  // Smaller font
+            alertsPanel.add(noAlerts);
+        }
+        
+    } catch (SQLException e) {
+        JLabel error = new JLabel("Erreur de chargement");
+        error.setFont(new Font("Segoe UI", Font.PLAIN, 12));  // Smaller font
+        alertsPanel.add(error);
     }
     
-    private JPanel createAlertItem(Voiture vehicle) {
+    card.add(alertsPanel, BorderLayout.CENTER);
+    
+    // Add a button to view all alerts
+    JButton viewAllButton = new JButton("Voir toutes les alertes");
+    viewAllButton.addActionListener(e -> dashboardFrame.showAlertsPanel());
+    viewAllButton.setAlignmentX(Component.CENTER_ALIGNMENT);
+    viewAllButton.setFont(new Font("Segoe UI", Font.PLAIN, 12));  // Smaller font
+    viewAllButton.setMargin(new Insets(4, 8, 4, 8));  // Smaller button padding
+    
+    JPanel buttonPanel = new JPanel();
+    buttonPanel.setOpaque(false);
+    buttonPanel.add(viewAllButton);
+    
+    card.add(buttonPanel, BorderLayout.SOUTH);
+    
+    return card;
+}
+    
+    private JPanel createAlertItem(Alerte alert) {
     JPanel panel = new JPanel(new BorderLayout(12, 0));
     panel.setBackground(Color.WHITE);
     panel.setBorder(BorderFactory.createCompoundBorder(
@@ -810,24 +853,64 @@ private void addChartInteractivity(ChartPanel chartPanel) {
         new EmptyBorder(12, 12, 12, 12)
     ));
     
-    // SVG icon instead of emoji
+    // SVG icon
     JLabel iconLabel = new JLabel();
     Icon warningIcon = loadImageResource("resources/icons/danger.svg", 20, 20);
     if (warningIcon != null) {
         iconLabel.setIcon(warningIcon);
     } else {
-        // Fallback to emoji if SVG not found
         iconLabel.setText("⚠️");
         iconLabel.setFont(new Font("Segoe UI", Font.PLAIN, 16));
     }
     
-    JLabel textLabel = new JLabel(vehicle.getPlaqueImmatriculation() + " - Contrôle technique à renouveler");
+    // Create appropriate message based on alert type
+    String message = "";
+    if (alert.getType().equals("Vidange")) {
+        message = alert.getVehiculeInfo() + " - Vidange nécessaire";
+    } else if (alert.getType().equals("Pneus")) {
+        message = alert.getVehiculeInfo() + " - Pneus à changer";
+    } else if (alert.getType().equals("Contrôle Technique")) {
+        message = alert.getVehiculeInfo() + " - Contrôle technique à renouveler";
+    } else {
+        message = alert.getVehiculeInfo() + " - " + alert.getType();
+    }
+    
+    JLabel textLabel = new JLabel(message);
     textLabel.setFont(new Font("Segoe UI", Font.BOLD, 12));
+    
+    // Add priority badge
+    JLabel priorityLabel = createPriorityBadge(alert.getStatut());
     
     panel.add(iconLabel, BorderLayout.WEST);
     panel.add(textLabel, BorderLayout.CENTER);
+    panel.add(priorityLabel, BorderLayout.EAST);
     
     return panel;
+}
+    private JLabel createPriorityBadge(String status) {
+    String priorityText = status.equals("URGENT") ? "Urgent" : 
+                        status.equals("ATTENTION") ? "Moyen" : "Faible";
+    Color priorityColor = status.equals("URGENT") ? DANGER_COLOR :
+                        status.equals("ATTENTION") ? WARNING_COLOR : SUCCESS_COLOR;
+    
+    JLabel badge = new JLabel(priorityText, JLabel.CENTER);
+    badge.setOpaque(true);
+    badge.setBackground(priorityColor);
+    badge.setForeground(Color.WHITE);
+    badge.setFont(new Font("Segoe UI", Font.BOLD, 10));
+    badge.setBorder(new EmptyBorder(2, 6, 2, 6));
+    badge.setPreferredSize(new Dimension(50, 20));
+    
+    return badge;
+}
+
+private int getPriorityLevel(String statut) {
+    return switch (statut) {
+        case "URGENT" -> 1;
+        case "ATTENTION" -> 2;
+        case "SAFE" -> 3;
+        default -> 4;
+    };
 }
     
     private JPanel createFooterStats() {
